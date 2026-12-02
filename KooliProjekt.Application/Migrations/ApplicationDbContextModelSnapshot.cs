@@ -39,6 +39,9 @@ namespace KooliProjekt.Application.Migrations
                     b.Property<decimal>("HourlyRate")
                         .HasColumnType("decimal(18,2)");
 
+                    b.Property<int?>("OwnerUserId")
+                        .HasColumnType("int");
+
                     b.Property<string>("ProjectName")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -48,6 +51,8 @@ namespace KooliProjekt.Application.Migrations
                         .HasColumnType("datetime2");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("OwnerUserId");
 
                     b.ToTable("Projects");
                 });
@@ -169,6 +174,9 @@ namespace KooliProjekt.Application.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");
 
+                    b.Property<int?>("UserId")
+                        .HasColumnType("int");
+
                     b.Property<int?>("ProjectTaskId")
                         .HasColumnType("int");
 
@@ -178,6 +186,8 @@ namespace KooliProjekt.Application.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("ProjectTaskId");
+
+                    b.HasIndex("UserId");
 
                     b.ToTable("WorkLogs");
                 });
@@ -191,16 +201,36 @@ namespace KooliProjekt.Application.Migrations
 
             modelBuilder.Entity("KooliProjekt.Application.Data.ProjectTask", b =>
                 {
-                    b.HasOne("KooliProjekt.Application.Data.Project", null)
+                    b.HasOne("KooliProjekt.Application.Data.Project", "Project")
                         .WithMany("Tasks")
                         .HasForeignKey("ProjectId");
+
+                    b.Navigation("Project");
+                });
+
+            modelBuilder.Entity("KooliProjekt.Application.Data.Project", b =>
+                {
+                    b.HasOne("KooliProjekt.Application.Data.User", "OwnerUser")
+                        .WithMany()
+                        .HasForeignKey("OwnerUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("OwnerUser");
                 });
 
             modelBuilder.Entity("KooliProjekt.Application.Data.WorkLog", b =>
                 {
-                    b.HasOne("KooliProjekt.Application.Data.ProjectTask", null)
+                    b.HasOne("KooliProjekt.Application.Data.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("KooliProjekt.Application.Data.ProjectTask", "ProjectTask")
                         .WithMany("WorkLogs")
                         .HasForeignKey("ProjectTaskId");
+
+                    b.Navigation("User");
+                    b.Navigation("ProjectTask");
                 });
 
             modelBuilder.Entity("KooliProjekt.Application.Data.Project", b =>

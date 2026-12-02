@@ -9,6 +9,10 @@ using Microsoft.Extensions.Hosting;
 using KooliProjekt.Application.Infrastructure.Files;
 using KooliProjekt.Application.Authentication.Jwt;
 using KooliProjekt.Application.Infrastructure;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.IdentityModel.Tokens;
+using System.Text;
+using Microsoft.OpenApi;
 
 namespace KooliProjekt.WebAPI
 {
@@ -34,13 +38,40 @@ namespace KooliProjekt.WebAPI
             builder.Services.AddControllers();
 
             builder.Services.AddSingleton<JwtSettings>();
-builder.Services.AddSingleton<JwtTokenBuilder>();
+            builder.Services.AddSingleton<JwtTokenBuilder>();
+            var jwtSettings = new JwtSettings(builder.Configuration);
+            builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(options =>
+            {
+                options.TokenValidationParameters = new TokenValidationParameters
+                {
+                    ValidateIssuer = true, ValidIssuer = jwtSettings.Issuer,
+                    ValidateAudience = true, ValidAudience = jwtSettings.Audience,
+                    ValidateIssuerSigningKey = true,
+                    IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSettings.Key)),
+                    ValidateLifetime = true
+                };
+            });
 
             builder.Services.AddHttpContextAccessor();
             builder.Services.AddScoped<IUserProvider, WebUserProvider>();
 
             builder.Services.AddEndpointsApiExplorer();
-            builder.Services.AddSwaggerGen();
+            builder.Services.AddSwaggerGen(options =>
+            {
+                options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
+                {
+                    Name = "Authorization",
+                    Type = SecuritySchemeType.Http,
+                    Scheme = "bearer",
+                    BearerFormat = "JWT",
+                    In = ParameterLocation.Header,
+                    Description = "Sisesta autentimise vastusest saadud JWT token."
+                });
+                options.AddSecurityRequirement(document => new OpenApiSecurityRequirement
+                {
+                    [new OpenApiSecuritySchemeReference("Bearer", document, null)] = new System.Collections.Generic.List<string>()
+                });
+            });
 
             var applicationAssembly =
                 typeof(ErrorHandlingBehavior<,>).Assembly;
@@ -71,6 +102,7 @@ builder.Services.AddSingleton<JwtTokenBuilder>();
                 app.UseSwaggerUI();
             }
 
+            app.UseAuthentication();
             app.UseAuthorization();
 
             app.MapControllers();

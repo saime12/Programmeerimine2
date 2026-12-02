@@ -42,6 +42,12 @@ namespace KooliProjekt.Application.Features.ProjectTasks
             entity.Description = request.Description;
             entity.IsCompleted = request.IsCompleted;
             entity.FixedPrice = request.FixedPrice;
+            if (request.ProjectId.HasValue && !await _dbContext.Projects.AnyAsync(project => project.Id == request.ProjectId.Value, cancellationToken))
+            {
+                result.AddError("Valitud projekti ei leitud.");
+                return result;
+            }
+            entity.ProjectId = request.ProjectId;
             await _dbContext.SaveChangesAsync(cancellationToken);
             result.Value = entity.Id;
             return result;

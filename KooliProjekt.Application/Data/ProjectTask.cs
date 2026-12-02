@@ -23,6 +23,8 @@ namespace KooliProjekt.Application.Data
         public string Description { get; set; }
 
         public bool IsCompleted { get; set; }
+        public int? ProjectId { get; set; }
+        public Project Project { get; set; }
 
         [Range(0, double.MaxValue)]
         public decimal? FixedPrice { get; set; }

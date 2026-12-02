@@ -13,5 +13,6 @@ namespace KooliProjekt.Application.Features.ProjectTasks
         public string Description { get; set; }
         public bool IsCompleted { get; set; }
         public decimal? FixedPrice { get; set; }
+        public int? ProjectId { get; set; }
     }
 }

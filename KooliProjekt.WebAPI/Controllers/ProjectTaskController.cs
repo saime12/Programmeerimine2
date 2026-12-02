@@ -6,7 +6,7 @@ using System.Threading.Tasks;
 
 namespace KooliProjekt.WebAPI.Controllers
 {
-    public class ProjectTasksController : ApiControllerBase
+    public class ProjectTasksController : AdminApiBaseController
     {
         private readonly IMediator _mediator;
 

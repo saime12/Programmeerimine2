@@ -78,3 +78,24 @@ Kui ülesandel pole kindlat hinda:
 
 ```text
 Maksumus = töötunnid × tunnihind
+```
+
+## Sisselogimine ja API kasutamine
+
+Arenduskeskkonna näidiskasutajad (paroolid on ainult kohaliku õppetöö jaoks):
+
+- Administraator: `admin@test.ee` / `Admin123!`
+- Tavakasutaja: `user@test.ee` / `User123!`
+
+Rakenda andmebaasi migratsioonid, käivita WebAPI ning logi sisse `POST /api/Authentication/authenticate` kaudu. Lisa vastuseks saadud JWT päringute `Authorization: Bearer <token>` päisesse.
+
+Avalikud sisselogitud kasutaja toimingud:
+
+- `GET /api/Public/profile` – vaata enda profiili
+- `PUT /api/Public/profile` – muuda enda nime ja e-posti (`{ "name": "...", "email": "..." }`)
+- `GET /api/Public/projects` – vaata enda projekte
+- `GET /api/Public/my-tasks` – vaata enda projektide ülesandeid
+- `GET /api/Public/my-work-logs` – vaata enda töölogisid
+- `POST /api/Public/my-work-logs` – lisa enda töölogi enda projekti ülesandele (`projectTaskId`, `date`, `timeSpent`, `description`)
+
+Administraator seob projekti kasutajaga `POST /api/Projects/save` toimingu `ownerUserId` väljaga. Administraatori kontrollerid nõuavad Admin rolliga JWT-d. Kontode loomine ja rollide muutmine jääb administraatori API ülesandeks.

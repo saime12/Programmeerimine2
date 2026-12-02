@@ -18,5 +18,9 @@ namespace KooliProjekt.Application.Data
         [Required]
         [StringLength(1000)]
         public string Description { get; set; }
+        public int? UserId { get; set; }
+        public User User { get; set; }
+        public int? ProjectTaskId { get; set; }
+        public ProjectTask ProjectTask { get; set; }
     }
 }

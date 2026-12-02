@@ -9,7 +9,7 @@ using KooliProjekt.WebAPI.Models;
 
 namespace KooliProjekt.WebAPI.Controllers
 {
-    public class ProjectFilesController : ApiControllerBase
+    public class ProjectFilesController : AdminApiBaseController
     {
         private readonly IMediator _mediator;
 

@@ -41,6 +41,12 @@ namespace KooliProjekt.Application.Features.Projects
             entity.DeadLine = request.DeadLine;
             entity.Budget = request.Budget;
             entity.HourlyRate = request.HourlyRate;
+            if (request.OwnerUserId.HasValue && !await _dbContext.Users.AnyAsync(user => user.Id == request.OwnerUserId.Value, cancellationToken))
+            {
+                result.AddError("Valitud kasutajat ei leitud.");
+                return result;
+            }
+            entity.OwnerUserId = request.OwnerUserId;
             await _dbContext.SaveChangesAsync(cancellationToken);
             result.Value = entity.Id;
             return result;

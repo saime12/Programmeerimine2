@@ -40,7 +40,9 @@ namespace KooliProjekt.Application.Data
                     StartDate = DateTime.Now,
                     DeadLine = DateTime.Now.AddMonths(1),
                     Budget = 5000,
-                    HourlyRate = 25
+                    HourlyRate = 25,
+                    OwnerUser = context.Users.Local.FirstOrDefault(u => u.Email == "user@test.ee")
+                        ?? context.Users.FirstOrDefault(u => u.Email == "user@test.ee")
                 });
             }
 

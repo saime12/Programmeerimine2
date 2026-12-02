@@ -12,5 +12,6 @@ namespace KooliProjekt.Application.Features.Projects
         public DateTime DeadLine { get; set; }
         public decimal Budget { get; set; }
         public decimal HourlyRate { get; set; }
+        public int? OwnerUserId { get; set; }
     }
 }

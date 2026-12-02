@@ -16,7 +16,7 @@ namespace KooliProjekt.WebAPI
 
         public int? UserId()
         {
-            var claim = _httpContextAccessor.HttpContext.User.Claims
+            var claim = _httpContextAccessor.HttpContext?.User?.Claims
                 .Where(claim => claim.Type == ClaimTypes.NameIdentifier)
                 .FirstOrDefault();
 
@@ -25,7 +25,7 @@ namespace KooliProjekt.WebAPI
                 return null;
             }
 
-            return int.Parse(claim.Value);
+            return int.TryParse(claim.Value, out var userId) ? userId : (int?)null;
         }
     }
 }

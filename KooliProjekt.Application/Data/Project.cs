@@ -24,6 +24,8 @@ namespace KooliProjekt.Application.Data
 
         [Range(0, double.MaxValue)]
         public decimal HourlyRate { get; set; }
+        public int? OwnerUserId { get; set; }
+        public User OwnerUser { get; set; }
 
         public List<ProjectTask> Tasks { get; set; } = new();
     }
