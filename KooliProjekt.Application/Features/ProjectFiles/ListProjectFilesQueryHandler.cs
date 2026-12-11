@@ -21,8 +21,48 @@ namespace KooliProjekt.Application.Features.ProjectFiles
 
         public async Task<OperationResult<PagedResult<ProjectFileDto>>> Handle(ListProjectFilesQuery request, CancellationToken cancellationToken)
         {
-            var response = new OperationResult<PagedResult<ProjectFileDto>>();
-            response.Value = await _dbContext.ProjectFiles
+            var response = new OperationResult<PagedResult<ProjectFileDto>>(PagedResult<ProjectFileDto>.Empty(
+                ListQueryFilterRules.NormalizePageSize(request.PageSize)));
+            if (ListQueryFilterRules.HasInvalidDateRange(request.UploadedFrom, request.UploadedTo) ||
+                request.IsPathEmpty == true && !string.IsNullOrWhiteSpace(request.FilePath))
+            {
+                return response;
+            }
+
+            var query = _dbContext.ProjectFiles.AsNoTracking().AsQueryable();
+            if (!string.IsNullOrWhiteSpace(request.FileName))
+            {
+                var name = request.FileName.Trim();
+                query = query.Where(item => item.FileName.Contains(name));
+            }
+            if (!string.IsNullOrWhiteSpace(request.FilePath))
+            {
+                var path = request.FilePath.Trim();
+                query = query.Where(item => item.FilePath.Contains(path));
+            }
+            if (!string.IsNullOrWhiteSpace(request.FileExtension))
+            {
+                var extension = request.FileExtension.Trim().TrimStart('.');
+                query = query.Where(item => item.FileName.EndsWith("." + extension));
+            }
+            if (request.IsPathEmpty.HasValue)
+            {
+                query = request.IsPathEmpty.Value
+                    ? query.Where(item => string.IsNullOrEmpty(item.FilePath))
+                    : query.Where(item => !string.IsNullOrEmpty(item.FilePath));
+            }
+            if (request.UploadedFrom.HasValue)
+            {
+                var from = request.UploadedFrom.Value.Date;
+                query = query.Where(item => item.UploadTime >= from);
+            }
+            if (request.UploadedTo.HasValue)
+            {
+                var to = request.UploadedTo.Value.Date.AddDays(1);
+                query = query.Where(item => item.UploadTime < to);
+            }
+
+            response.Value = await query
                 .AsNoTracking()
                 .OrderByDescending(item => item.Id)
                 .Select(item => new ProjectFileDto

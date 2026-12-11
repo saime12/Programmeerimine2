@@ -21,8 +21,58 @@ namespace KooliProjekt.Application.Features.WorkLogs
 
         public async Task<OperationResult<PagedResult<WorkLogDto>>> Handle(ListWorkLogsQuery request, CancellationToken cancellationToken)
         {
-            var response = new OperationResult<PagedResult<WorkLogDto>>();
-            response.Value = await _dbContext.WorkLogs
+            var response = new OperationResult<PagedResult<WorkLogDto>>(PagedResult<WorkLogDto>.Empty(
+                ListQueryFilterRules.NormalizePageSize(request.PageSize)));
+            if (ListQueryFilterRules.IsNonPositive(request.UserId) ||
+                ListQueryFilterRules.IsNonPositive(request.ProjectTaskId) ||
+                ListQueryFilterRules.HasInvalidDateRange(request.DateFrom, request.DateTo) ||
+                ListQueryFilterRules.HasInvalidRange(request.MinimumTimeSpent, request.MaximumTimeSpent) ||
+                request.MaximumTimeSpent.HasValue && request.MaximumTimeSpent.Value < 0 ||
+                request.IsUnassignedUser == true && request.UserId.HasValue)
+            {
+                return response;
+            }
+
+            var query = _dbContext.WorkLogs.AsNoTracking().AsQueryable();
+            if (request.UserId.HasValue)
+            {
+                query = query.Where(item => item.UserId == request.UserId.Value);
+            }
+            if (request.ProjectTaskId.HasValue)
+            {
+                query = query.Where(item => item.ProjectTaskId == request.ProjectTaskId.Value);
+            }
+            if (request.IsUnassignedUser.HasValue)
+            {
+                query = request.IsUnassignedUser.Value
+                    ? query.Where(item => item.UserId == null)
+                    : query.Where(item => item.UserId != null);
+            }
+            if (request.DateFrom.HasValue)
+            {
+                var from = request.DateFrom.Value.Date;
+                query = query.Where(item => item.Date >= from);
+            }
+            if (request.DateTo.HasValue)
+            {
+                var to = request.DateTo.Value.Date.AddDays(1);
+                query = query.Where(item => item.Date < to);
+            }
+            if (request.MinimumTimeSpent.HasValue)
+            {
+                query = query.Where(item => item.TimeSpent >= request.MinimumTimeSpent.Value);
+            }
+            if (request.MaximumTimeSpent.HasValue)
+            {
+                query = query.Where(item => item.TimeSpent <= request.MaximumTimeSpent.Value);
+            }
+            if (!string.IsNullOrWhiteSpace(request.Description))
+            {
+                var description = request.Description.Trim();
+                query = query.Where(item => item.Description.Contains(description));
+            }
+
+            response.Value = await query
                 .AsNoTracking()
                 .OrderByDescending(item => item.Id)
                 .Select(item => new WorkLogDto

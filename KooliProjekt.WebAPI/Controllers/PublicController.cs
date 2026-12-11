@@ -22,16 +22,16 @@ namespace KooliProjekt.WebAPI.Controllers
         public async Task<IActionResult> UpdateProfile([FromBody] UpdateMyProfileCommand command) => Result(await _mediator.Send(command));
 
         [HttpGet("projects")]
-        public async Task<IActionResult> Projects([FromQuery] int page = 1, [FromQuery] int pageSize = 10) =>
-            Result(await _mediator.Send(new ListPublicProjectsQuery { Page = page, PageSize = pageSize }));
+        public async Task<IActionResult> Projects([FromQuery] ListPublicProjectsQuery query) =>
+            Result(await _mediator.Send(query));
 
         [HttpGet("my-tasks")]
-        public async Task<IActionResult> MyTasks([FromQuery] int page = 1, [FromQuery] int pageSize = 10) =>
-            Result(await _mediator.Send(new ListMyProjectTasksQuery { Page = page, PageSize = pageSize }));
+        public async Task<IActionResult> MyTasks([FromQuery] ListMyProjectTasksQuery query) =>
+            Result(await _mediator.Send(query));
 
         [HttpGet("my-work-logs")]
-        public async Task<IActionResult> MyWorkLogs([FromQuery] int page = 1, [FromQuery] int pageSize = 10) =>
-            Result(await _mediator.Send(new ListMyWorkLogsQuery { Page = page, PageSize = pageSize }));
+        public async Task<IActionResult> MyWorkLogs([FromQuery] ListMyWorkLogsQuery query) =>
+            Result(await _mediator.Send(query));
 
         [HttpPost("my-work-logs")]
         public async Task<IActionResult> AddWorkLog([FromBody] CreateMyWorkLogCommand command) => Result(await _mediator.Send(command));

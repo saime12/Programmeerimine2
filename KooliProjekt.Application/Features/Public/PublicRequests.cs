@@ -32,18 +32,42 @@ namespace KooliProjekt.Application.Features.Public
     {
         public int Page { get; set; } = 1;
         public int PageSize { get; set; } = 10;
+        public string ProjectName { get; set; }
+        public DateTime? StartDateFrom { get; set; }
+        public DateTime? StartDateTo { get; set; }
+        public DateTime? DeadlineFrom { get; set; }
+        public DateTime? DeadlineTo { get; set; }
+        public decimal? MinimumBudget { get; set; }
+        public decimal? MaximumBudget { get; set; }
+        public bool? IsEmpty { get; set; }
     }
 
     public class ListMyProjectTasksQuery : IRequest<OperationResult<PagedResult<ProjectTaskDto>>>
     {
         public int Page { get; set; } = 1;
         public int PageSize { get; set; } = 10;
+        public string Title { get; set; }
+        public int? ProjectId { get; set; }
+        public DateTime? StartDateFrom { get; set; }
+        public DateTime? StartDateTo { get; set; }
+        public TimeSpan? EstimatedTimeFrom { get; set; }
+        public TimeSpan? EstimatedTimeTo { get; set; }
+        public bool? IsCompleted { get; set; }
+        public decimal? MinimumFixedPrice { get; set; }
+        public decimal? MaximumFixedPrice { get; set; }
+        public bool? IsPriceUnset { get; set; }
     }
 
     public class ListMyWorkLogsQuery : IRequest<OperationResult<PagedResult<WorkLogDto>>>
     {
         public int Page { get; set; } = 1;
         public int PageSize { get; set; } = 10;
+        public string Description { get; set; }
+        public int? ProjectTaskId { get; set; }
+        public DateTime? DateFrom { get; set; }
+        public DateTime? DateTo { get; set; }
+        public double? MinimumTimeSpent { get; set; }
+        public double? MaximumTimeSpent { get; set; }
     }
 
     public class CreateMyWorkLogCommand : IRequest<OperationResult<int>>
@@ -131,9 +155,60 @@ namespace KooliProjekt.Application.Features.Public
         public async Task<OperationResult<PagedResult<ProjectDto>>> Handle(ListPublicProjectsQuery request, CancellationToken ct)
         {
             var userId = PublicUser.RequiredId(_user);
-            var query = _db.Projects.AsNoTracking().Where(x => x.OwnerUserId == userId).OrderBy(x => x.ProjectName).Select(x => new ProjectDto
-            { Id = x.Id, ProjectName = x.ProjectName, StartDate = x.StartDate, DeadLine = x.DeadLine, Budget = x.Budget, HourlyRate = x.HourlyRate });
-            return new OperationResult<PagedResult<ProjectDto>>(await query.GetPagedAsync(request.Page, request.PageSize, ct));
+            var result = new OperationResult<PagedResult<ProjectDto>>(PagedResult<ProjectDto>.Empty(
+                ListQueryFilterRules.NormalizePageSize(request.PageSize)));
+            if (ListQueryFilterRules.HasInvalidDateRange(request.StartDateFrom, request.StartDateTo) ||
+                ListQueryFilterRules.HasInvalidDateRange(request.DeadlineFrom, request.DeadlineTo) ||
+                ListQueryFilterRules.HasInvalidRange(request.MinimumBudget, request.MaximumBudget))
+            {
+                return result;
+            }
+
+            var query = _db.Projects.AsNoTracking().Where(x => x.OwnerUserId == userId);
+            if (!string.IsNullOrWhiteSpace(request.ProjectName))
+            {
+                var name = request.ProjectName.Trim();
+                query = query.Where(item => item.ProjectName.Contains(name));
+            }
+            if (request.StartDateFrom.HasValue)
+            {
+                var from = request.StartDateFrom.Value.Date;
+                query = query.Where(item => item.StartDate >= from);
+            }
+            if (request.StartDateTo.HasValue)
+            {
+                var to = request.StartDateTo.Value.Date.AddDays(1);
+                query = query.Where(item => item.StartDate < to);
+            }
+            if (request.DeadlineFrom.HasValue)
+            {
+                var from = request.DeadlineFrom.Value.Date;
+                query = query.Where(item => item.DeadLine >= from);
+            }
+            if (request.DeadlineTo.HasValue)
+            {
+                var to = request.DeadlineTo.Value.Date.AddDays(1);
+                query = query.Where(item => item.DeadLine < to);
+            }
+            if (request.MinimumBudget.HasValue)
+            {
+                query = query.Where(item => item.Budget >= request.MinimumBudget.Value);
+            }
+            if (request.MaximumBudget.HasValue)
+            {
+                query = query.Where(item => item.Budget <= request.MaximumBudget.Value);
+            }
+            if (request.IsEmpty.HasValue)
+            {
+                query = request.IsEmpty.Value
+                    ? query.Where(item => !item.Tasks.Any())
+                    : query.Where(item => item.Tasks.Any());
+            }
+
+            result.Value = await query.OrderBy(x => x.ProjectName).Select(x => new ProjectDto
+            { Id = x.Id, ProjectName = x.ProjectName, StartDate = x.StartDate, DeadLine = x.DeadLine, Budget = x.Budget, HourlyRate = x.HourlyRate })
+                .GetPagedAsync(request.Page, request.PageSize, ct);
+            return result;
         }
     }
 
@@ -145,9 +220,49 @@ namespace KooliProjekt.Application.Features.Public
         public async Task<OperationResult<PagedResult<WorkLogDto>>> Handle(ListMyWorkLogsQuery request, CancellationToken ct)
         {
             var id = PublicUser.RequiredId(_user);
-            var query = _db.WorkLogs.AsNoTracking().Where(x => x.UserId == id).OrderByDescending(x => x.Date)
-                .Select(x => new WorkLogDto { Id = x.Id, Date = x.Date, TimeSpent = x.TimeSpent, Description = x.Description });
-            return new OperationResult<PagedResult<WorkLogDto>>(await query.GetPagedAsync(request.Page, request.PageSize, ct));
+            var result = new OperationResult<PagedResult<WorkLogDto>>(PagedResult<WorkLogDto>.Empty(
+                ListQueryFilterRules.NormalizePageSize(request.PageSize)));
+            if (ListQueryFilterRules.IsNonPositive(request.ProjectTaskId) ||
+                ListQueryFilterRules.HasInvalidDateRange(request.DateFrom, request.DateTo) ||
+                ListQueryFilterRules.HasInvalidRange(request.MinimumTimeSpent, request.MaximumTimeSpent) ||
+                request.MaximumTimeSpent.HasValue && request.MaximumTimeSpent.Value < 0)
+            {
+                return result;
+            }
+
+            var query = _db.WorkLogs.AsNoTracking().Where(x => x.UserId == id);
+            if (request.ProjectTaskId.HasValue)
+            {
+                query = query.Where(item => item.ProjectTaskId == request.ProjectTaskId.Value);
+            }
+            if (request.DateFrom.HasValue)
+            {
+                var from = request.DateFrom.Value.Date;
+                query = query.Where(item => item.Date >= from);
+            }
+            if (request.DateTo.HasValue)
+            {
+                var to = request.DateTo.Value.Date.AddDays(1);
+                query = query.Where(item => item.Date < to);
+            }
+            if (request.MinimumTimeSpent.HasValue)
+            {
+                query = query.Where(item => item.TimeSpent >= request.MinimumTimeSpent.Value);
+            }
+            if (request.MaximumTimeSpent.HasValue)
+            {
+                query = query.Where(item => item.TimeSpent <= request.MaximumTimeSpent.Value);
+            }
+            if (!string.IsNullOrWhiteSpace(request.Description))
+            {
+                var description = request.Description.Trim();
+                query = query.Where(item => item.Description.Contains(description));
+            }
+
+            result.Value = await query.OrderByDescending(x => x.Date)
+                .Select(x => new WorkLogDto { Id = x.Id, Date = x.Date, TimeSpent = x.TimeSpent, Description = x.Description })
+                .GetPagedAsync(request.Page, request.PageSize, ct);
+            return result;
         }
     }
 
@@ -159,10 +274,65 @@ namespace KooliProjekt.Application.Features.Public
         public async Task<OperationResult<PagedResult<ProjectTaskDto>>> Handle(ListMyProjectTasksQuery request, CancellationToken ct)
         {
             var userId = PublicUser.RequiredId(_user);
-            var query = _db.ProjectTasks.AsNoTracking()
-                .Where(task => task.Project.OwnerUserId == userId)
-                .OrderBy(task => task.StartDate)
-                .Select(task => new ProjectTaskDto
+            var result = new OperationResult<PagedResult<ProjectTaskDto>>(PagedResult<ProjectTaskDto>.Empty(
+                ListQueryFilterRules.NormalizePageSize(request.PageSize)));
+            if (ListQueryFilterRules.IsNonPositive(request.ProjectId) ||
+                ListQueryFilterRules.HasInvalidDateRange(request.StartDateFrom, request.StartDateTo) ||
+                ListQueryFilterRules.HasInvalidRange(request.EstimatedTimeFrom, request.EstimatedTimeTo) ||
+                ListQueryFilterRules.HasInvalidRange(request.MinimumFixedPrice, request.MaximumFixedPrice) ||
+                request.IsPriceUnset == true && (request.MinimumFixedPrice.HasValue || request.MaximumFixedPrice.HasValue))
+            {
+                return result;
+            }
+
+            var query = _db.ProjectTasks.AsNoTracking().Where(task => task.Project.OwnerUserId == userId);
+            if (!string.IsNullOrWhiteSpace(request.Title))
+            {
+                var title = request.Title.Trim();
+                query = query.Where(task => task.Title.Contains(title));
+            }
+            if (request.ProjectId.HasValue)
+            {
+                query = query.Where(task => task.ProjectId == request.ProjectId.Value);
+            }
+            if (request.StartDateFrom.HasValue)
+            {
+                var from = request.StartDateFrom.Value.Date;
+                query = query.Where(task => task.StartDate >= from);
+            }
+            if (request.StartDateTo.HasValue)
+            {
+                var to = request.StartDateTo.Value.Date.AddDays(1);
+                query = query.Where(task => task.StartDate < to);
+            }
+            if (request.EstimatedTimeFrom.HasValue)
+            {
+                query = query.Where(task => task.EstimatedTime >= request.EstimatedTimeFrom.Value);
+            }
+            if (request.EstimatedTimeTo.HasValue)
+            {
+                query = query.Where(task => task.EstimatedTime <= request.EstimatedTimeTo.Value);
+            }
+            if (request.IsCompleted.HasValue)
+            {
+                query = query.Where(task => task.IsCompleted == request.IsCompleted.Value);
+            }
+            if (request.MinimumFixedPrice.HasValue)
+            {
+                query = query.Where(task => task.FixedPrice >= request.MinimumFixedPrice.Value);
+            }
+            if (request.MaximumFixedPrice.HasValue)
+            {
+                query = query.Where(task => task.FixedPrice <= request.MaximumFixedPrice.Value);
+            }
+            if (request.IsPriceUnset.HasValue)
+            {
+                query = request.IsPriceUnset.Value
+                    ? query.Where(task => task.FixedPrice == null)
+                    : query.Where(task => task.FixedPrice != null);
+            }
+
+            result.Value = await query.OrderBy(task => task.StartDate).Select(task => new ProjectTaskDto
                 {
                     Id = task.Id,
                     ProjectId = task.ProjectId,
@@ -172,8 +342,8 @@ namespace KooliProjekt.Application.Features.Public
                     Description = task.Description,
                     IsCompleted = task.IsCompleted,
                     FixedPrice = task.FixedPrice
-                });
-            return new OperationResult<PagedResult<ProjectTaskDto>>(await query.GetPagedAsync(request.Page, request.PageSize, ct));
+                }).GetPagedAsync(request.Page, request.PageSize, ct);
+            return result;
         }
     }
 
