@@ -93,6 +93,7 @@ namespace KooliProjekt.WebAPI
                 var dbContext =
                     scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
 
+                dbContext.Database.Migrate();
                 SeedData.Initialize(dbContext);
             }
 
