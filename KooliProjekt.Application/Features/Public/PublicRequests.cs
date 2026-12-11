@@ -7,11 +7,19 @@ using KooliProjekt.Application.Dto;
 using KooliProjekt.Application.Infrastructure;
 using KooliProjekt.Application.Infrastructure.Paging;
 using KooliProjekt.Application.Infrastructure.Results;
+using KooliProjekt.Application.Authentication;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
 namespace KooliProjekt.Application.Features.Public
 {
+    public class RegisterPublicUserCommand : IRequest<OperationResult<int>>
+    {
+        public string Name { get; set; }
+        public string Email { get; set; }
+        public string Password { get; set; }
+    }
+
     public class GetMyProfileQuery : IRequest<OperationResult<UserDto>> { }
 
     public class UpdateMyProfileCommand : IRequest<OperationResult<int>>
@@ -56,6 +64,29 @@ namespace KooliProjekt.Application.Features.Public
         }
     }
 
+    internal class RegisterPublicUserHandler : IRequestHandler<RegisterPublicUserCommand, OperationResult<int>>
+    {
+        private readonly ApplicationDbContext _db;
+        public RegisterPublicUserHandler(ApplicationDbContext db) { _db = db; }
+        public async Task<OperationResult<int>> Handle(RegisterPublicUserCommand request, CancellationToken ct)
+        {
+            var result = new OperationResult<int>();
+            var name = request.Name?.Trim();
+            var email = request.Email?.Trim();
+            if (string.IsNullOrWhiteSpace(name) || name.Length > 100 ||
+                string.IsNullOrWhiteSpace(email) || email.Length > 100 ||
+                string.IsNullOrWhiteSpace(request.Password) || request.Password.Length < 8)
+                return result.AddError("Nimi ja e-post on kohustuslikud ning parool peab olema vähemalt 8 märki.");
+            if (await _db.Users.AnyAsync(x => x.Email == email, ct))
+                return result.AddError("Selline e-posti aadress on juba kasutusel.");
+            var user = new User { Name = name, Email = email, Password = PasswordHelper.Hash(request.Password), IsAdmin = false };
+            _db.Users.Add(user);
+            await _db.SaveChangesAsync(ct);
+            result.Value = user.Id;
+            return result;
+        }
+    }
+
     internal class GetMyProfileHandler : IRequestHandler<GetMyProfileQuery, OperationResult<UserDto>>
     {
         private readonly ApplicationDbContext _db;
@@ -79,13 +110,15 @@ namespace KooliProjekt.Application.Features.Public
         {
             var id = PublicUser.RequiredId(_user);
             var result = new OperationResult<int>();
-            if (string.IsNullOrWhiteSpace(request.Name) || string.IsNullOrWhiteSpace(request.Email))
+            var name = request.Name?.Trim();
+            var email = request.Email?.Trim();
+            if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(email))
                 return result.AddError("Nimi ja e-post on kohustuslikud.");
-            var duplicate = await _db.Users.AnyAsync(x => x.Email == request.Email && x.Id != id, ct);
+            var duplicate = await _db.Users.AnyAsync(x => x.Email == email && x.Id != id, ct);
             if (duplicate) return result.AddError("Selline e-posti aadress on juba kasutusel.");
             var user = await _db.Users.FirstOrDefaultAsync(x => x.Id == id, ct);
             if (user == null) return result.AddError("Kasutajat ei leitud.");
-            user.Name = request.Name.Trim(); user.Email = request.Email.Trim();
+            user.Name = name; user.Email = email;
             await _db.SaveChangesAsync(ct); result.Value = id; return result;
         }
     }

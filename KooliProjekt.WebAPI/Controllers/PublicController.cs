@@ -3,7 +3,6 @@ using KooliProjekt.Application.Features.Public;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-
 namespace KooliProjekt.WebAPI.Controllers
 {
     [Authorize]
@@ -11,6 +10,10 @@ namespace KooliProjekt.WebAPI.Controllers
     {
         private readonly IMediator _mediator;
         public PublicController(IMediator mediator) { _mediator = mediator; }
+
+        [AllowAnonymous]
+        [HttpPost("register")]
+        public async Task<IActionResult> Register([FromBody] RegisterPublicUserCommand command) => Result(await _mediator.Send(command));
 
         [HttpGet("profile")]
         public async Task<IActionResult> MyProfile() => Result(await _mediator.Send(new GetMyProfileQuery()));

@@ -54,8 +54,17 @@ namespace KooliProjekt.Application.Data
                 {
                     Date = DateTime.Now,
                     TimeSpent = 2.5,
-                    Description = "Worked on test project"
+                    Description = "Worked on test project",
+                    User = context.Users.Local.FirstOrDefault(u => u.Email == "user@test.ee")
+                        ?? context.Users.FirstOrDefault(u => u.Email == "user@test.ee")
                 });
+            }
+
+            var sampleWorkLog = context.WorkLogs.FirstOrDefault(log => log.Description == "Worked on test project");
+            var sampleUser = context.Users.FirstOrDefault(user => user.Email == "user@test.ee");
+            if (sampleWorkLog != null && sampleWorkLog.UserId == null && sampleUser != null)
+            {
+                sampleWorkLog.User = sampleUser;
             }
 
             // PROJECT FILES
