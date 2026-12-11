@@ -2,6 +2,7 @@
 using System.Threading;
 using System.Threading.Tasks;
 using KooliProjekt.Application.Data;
+using KooliProjekt.Application.Data.Repositories;
 using KooliProjekt.Application.Infrastructure.Files;
 using KooliProjekt.Application.Infrastructure.Results;
 using MediatR;
@@ -12,14 +13,14 @@ namespace KooliProjekt.Application.Features.ProjectFiles
     public class DeleteProjectFileCommandHandler :
         IRequestHandler<DeleteProjectFileCommand, OperationResult>
     {
-        private readonly ApplicationDbContext _dbContext;
+        private readonly IUnitOfWork _unitOfWork;
         private readonly IFileClient _fileClient;
 
         public DeleteProjectFileCommandHandler(
-            ApplicationDbContext dbContext,
+            IUnitOfWork unitOfWork,
             IFileClient fileClient)
         {
-            _dbContext = dbContext;
+            _unitOfWork = unitOfWork;
             _fileClient = fileClient;
         }
 
@@ -29,7 +30,7 @@ namespace KooliProjekt.Application.Features.ProjectFiles
         {
             var result = new OperationResult();
 
-            var entity = await _dbContext.ProjectFiles
+            var entity = await _unitOfWork.ProjectFiles.Query()
                 .FirstOrDefaultAsync(
                     item => item.Id == request.Id,
                     cancellationToken);
@@ -42,9 +43,9 @@ namespace KooliProjekt.Application.Features.ProjectFiles
 
             await _fileClient.Delete(entity.FilePath);
 
-            _dbContext.ProjectFiles.Remove(entity);
+            _unitOfWork.ProjectFiles.Remove(entity);
 
-            await _dbContext.SaveChangesAsync(cancellationToken);
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
 
             return result;
         }

@@ -2,6 +2,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using KooliProjekt.Application.Data;
+using KooliProjekt.Application.Data.Repositories;
 using KooliProjekt.Application.Dto;
 using KooliProjekt.Application.Infrastructure.Paging;
 using KooliProjekt.Application.Infrastructure.Results;
@@ -12,18 +13,18 @@ namespace KooliProjekt.Application.Features.Users
 {
     internal class ListUsersQueryHandler : IRequestHandler<ListUsersQuery, OperationResult<PagedResult<UserDto>>>
     {
-        private readonly ApplicationDbContext _dbContext;
+        private readonly IUnitOfWork _unitOfWork;
 
-        public ListUsersQueryHandler(ApplicationDbContext dbContext)
+        public ListUsersQueryHandler(IUnitOfWork unitOfWork)
         {
-            _dbContext = dbContext;
+            _unitOfWork = unitOfWork;
         }
 
         public async Task<OperationResult<PagedResult<UserDto>>> Handle(ListUsersQuery request, CancellationToken cancellationToken)
         {
             var response = new OperationResult<PagedResult<UserDto>>(PagedResult<UserDto>.Empty(
                 ListQueryFilterRules.NormalizePageSize(request.PageSize)));
-            var query = _dbContext.Users.AsNoTracking().AsQueryable();
+            var query = _unitOfWork.Users.Query().AsNoTracking().AsQueryable();
             if (!string.IsNullOrWhiteSpace(request.Name))
             {
                 var name = request.Name.Trim();
@@ -41,19 +42,17 @@ namespace KooliProjekt.Application.Features.Users
             if (request.HasWorkLogs.HasValue)
             {
                 query = request.HasWorkLogs.Value
-                    ? query.Where(user => _dbContext.WorkLogs.Any(log => log.UserId == user.Id))
-                    : query.Where(user => !_dbContext.WorkLogs.Any(log => log.UserId == user.Id));
+                    ? query.Where(user => _unitOfWork.WorkLogs.Query().Any(log => log.UserId == user.Id))
+                    : query.Where(user => !_unitOfWork.WorkLogs.Query().Any(log => log.UserId == user.Id));
             }
 
-            response.Value = await query
-                .AsNoTracking()
-                .OrderByDescending(item => item.Id)
-                .Select(item => new UserDto
+            var page = await _unitOfWork.Users.ListAsync(
+                query.OrderByDescending(item => item.Id), request.Page, request.PageSize, cancellationToken);
+            response.Value = page.Map(item => new UserDto
                 {
                     Id = item.Id,
                     Name = item.Name, Email = item.Email
-                })
-                .GetPagedAsync(request.Page, request.PageSize, cancellationToken);
+                });
 
             return response;
         }

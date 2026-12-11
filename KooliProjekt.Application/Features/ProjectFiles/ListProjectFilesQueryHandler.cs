@@ -2,6 +2,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using KooliProjekt.Application.Data;
+using KooliProjekt.Application.Data.Repositories;
 using KooliProjekt.Application.Dto;
 using KooliProjekt.Application.Infrastructure.Paging;
 using KooliProjekt.Application.Infrastructure.Results;
@@ -12,11 +13,11 @@ namespace KooliProjekt.Application.Features.ProjectFiles
 {
     internal class ListProjectFilesQueryHandler : IRequestHandler<ListProjectFilesQuery, OperationResult<PagedResult<ProjectFileDto>>>
     {
-        private readonly ApplicationDbContext _dbContext;
+        private readonly IUnitOfWork _unitOfWork;
 
-        public ListProjectFilesQueryHandler(ApplicationDbContext dbContext)
+        public ListProjectFilesQueryHandler(IUnitOfWork unitOfWork)
         {
-            _dbContext = dbContext;
+            _unitOfWork = unitOfWork;
         }
 
         public async Task<OperationResult<PagedResult<ProjectFileDto>>> Handle(ListProjectFilesQuery request, CancellationToken cancellationToken)
@@ -29,7 +30,7 @@ namespace KooliProjekt.Application.Features.ProjectFiles
                 return response;
             }
 
-            var query = _dbContext.ProjectFiles.AsNoTracking().AsQueryable();
+            var query = _unitOfWork.ProjectFiles.Query().AsNoTracking().AsQueryable();
             if (!string.IsNullOrWhiteSpace(request.FileName))
             {
                 var name = request.FileName.Trim();
@@ -62,15 +63,13 @@ namespace KooliProjekt.Application.Features.ProjectFiles
                 query = query.Where(item => item.UploadTime < to);
             }
 
-            response.Value = await query
-                .AsNoTracking()
-                .OrderByDescending(item => item.Id)
-                .Select(item => new ProjectFileDto
+            var page = await _unitOfWork.ProjectFiles.ListAsync(
+                query.OrderByDescending(item => item.Id), request.Page, request.PageSize, cancellationToken);
+            response.Value = page.Map(item => new ProjectFileDto
                 {
                     Id = item.Id,
                     FileName = item.FileName, FilePath = item.FilePath, UploadTime = item.UploadTime
-                })
-                .GetPagedAsync(request.Page, request.PageSize, cancellationToken);
+                });
 
             return response;
         }

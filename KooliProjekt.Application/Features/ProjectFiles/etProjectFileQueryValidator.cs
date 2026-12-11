@@ -1,6 +1,6 @@
 ﻿
 using FluentValidation;
-using KooliProjekt.Application.Data;
+using KooliProjekt.Application.Data.Repositories;
 using Microsoft.EntityFrameworkCore;
 
 namespace KooliProjekt.Application.Features.ProjectFiles
@@ -9,13 +9,13 @@ namespace KooliProjekt.Application.Features.ProjectFiles
         : AbstractValidator<GetProjectFileQuery>
     {
         public GetProjectFileQueryValidator(
-            ApplicationDbContext dbContext)
+            IProjectFileRepository projectFiles)
         {
             RuleFor(x => x.Id)
                 .GreaterThan(0)
                 .WithMessage("Faili ID peab olema suurem kui 0.")
                 .MustAsync(async (id, cancellationToken) =>
-                    await dbContext.ProjectFiles.AnyAsync(
+                    await projectFiles.Query().AnyAsync(
                         file => file.Id == id,
                         cancellationToken))
                 .WithMessage("Sellist faili ei leitud.");

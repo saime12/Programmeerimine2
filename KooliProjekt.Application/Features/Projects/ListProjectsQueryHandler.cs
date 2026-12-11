@@ -2,6 +2,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using KooliProjekt.Application.Data;
+using KooliProjekt.Application.Data.Repositories;
 using KooliProjekt.Application.Dto;
 using KooliProjekt.Application.Infrastructure.Paging;
 using KooliProjekt.Application.Infrastructure.Results;
@@ -12,11 +13,11 @@ namespace KooliProjekt.Application.Features.Projects
 {
     internal class ListProjectsQueryHandler : IRequestHandler<ListProjectsQuery, OperationResult<PagedResult<ProjectDto>>>
     {
-        private readonly ApplicationDbContext _dbContext;
+        private readonly IUnitOfWork _unitOfWork;
 
-        public ListProjectsQueryHandler(ApplicationDbContext dbContext)
+        public ListProjectsQueryHandler(IUnitOfWork unitOfWork)
         {
-            _dbContext = dbContext;
+            _unitOfWork = unitOfWork;
         }
 
         public async Task<OperationResult<PagedResult<ProjectDto>>> Handle(ListProjectsQuery request, CancellationToken cancellationToken)
@@ -38,7 +39,7 @@ namespace KooliProjekt.Application.Features.Projects
                 return response;
             }
 
-            var query = _dbContext.Projects.AsNoTracking().AsQueryable();
+            var query = _unitOfWork.Projects.Query().AsNoTracking().AsQueryable();
             if (!string.IsNullOrWhiteSpace(request.ProjectName))
             {
                 var name = request.ProjectName.Trim();
@@ -97,15 +98,13 @@ namespace KooliProjekt.Application.Features.Projects
                     : query.Where(item => item.Tasks.Any());
             }
 
-            response.Value = await query
-                .AsNoTracking()
-                .OrderByDescending(item => item.Id)
-                .Select(item => new ProjectDto
+            var page = await _unitOfWork.Projects.ListAsync(
+                query.OrderByDescending(item => item.Id), request.Page, request.PageSize, cancellationToken);
+            response.Value = page.Map(item => new ProjectDto
                 {
                     Id = item.Id,
                     ProjectName = item.ProjectName, StartDate = item.StartDate, DeadLine = item.DeadLine, Budget = item.Budget, HourlyRate = item.HourlyRate
-                })
-                .GetPagedAsync(request.Page, request.PageSize, cancellationToken);
+                });
 
             return response;
         }

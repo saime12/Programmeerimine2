@@ -2,6 +2,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using KooliProjekt.Application.Data;
+using KooliProjekt.Application.Data.Repositories;
 using KooliProjekt.Application.Dto;
 using KooliProjekt.Application.Infrastructure.Paging;
 using KooliProjekt.Application.Infrastructure.Results;
@@ -12,11 +13,11 @@ namespace KooliProjekt.Application.Features.ProjectTasks
 {
     internal class ListProjectTasksQueryHandler : IRequestHandler<ListProjectTasksQuery, OperationResult<PagedResult<ProjectTaskDto>>>
     {
-        private readonly ApplicationDbContext _dbContext;
+        private readonly IUnitOfWork _unitOfWork;
 
-        public ListProjectTasksQueryHandler(ApplicationDbContext dbContext)
+        public ListProjectTasksQueryHandler(IUnitOfWork unitOfWork)
         {
-            _dbContext = dbContext;
+            _unitOfWork = unitOfWork;
         }
 
         public async Task<OperationResult<PagedResult<ProjectTaskDto>>> Handle(ListProjectTasksQuery request, CancellationToken cancellationToken)
@@ -37,7 +38,7 @@ namespace KooliProjekt.Application.Features.ProjectTasks
                 return response;
             }
 
-            var query = _dbContext.ProjectTasks.AsNoTracking().AsQueryable();
+            var query = _unitOfWork.ProjectTasks.Query().AsNoTracking().AsQueryable();
             if (!string.IsNullOrWhiteSpace(request.Title))
             {
                 var title = request.Title.Trim();
@@ -90,15 +91,13 @@ namespace KooliProjekt.Application.Features.ProjectTasks
                     : query.Where(item => item.FixedPrice != null);
             }
 
-            response.Value = await query
-                .AsNoTracking()
-                .OrderByDescending(item => item.Id)
-                .Select(item => new ProjectTaskDto
+            var page = await _unitOfWork.ProjectTasks.ListAsync(
+                query.OrderByDescending(item => item.Id), request.Page, request.PageSize, cancellationToken);
+            response.Value = page.Map(item => new ProjectTaskDto
                 {
                     Id = item.Id,
                     Title = item.Title, StartDate = item.StartDate, EstimatedTime = item.EstimatedTime, Description = item.Description, IsCompleted = item.IsCompleted, FixedPrice = item.FixedPrice
-                })
-                .GetPagedAsync(request.Page, request.PageSize, cancellationToken);
+                });
 
             return response;
         }

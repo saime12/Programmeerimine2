@@ -3,6 +3,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using KooliProjekt.Application.Data;
+using KooliProjekt.Application.Data.Repositories;
 using KooliProjekt.Application.Dto;
 using KooliProjekt.Application.Infrastructure;
 using KooliProjekt.Application.Infrastructure.Paging;
@@ -90,8 +91,8 @@ namespace KooliProjekt.Application.Features.Public
 
     internal class RegisterPublicUserHandler : IRequestHandler<RegisterPublicUserCommand, OperationResult<int>>
     {
-        private readonly ApplicationDbContext _db;
-        public RegisterPublicUserHandler(ApplicationDbContext db) { _db = db; }
+        private readonly IUnitOfWork _unitOfWork;
+        public RegisterPublicUserHandler(IUnitOfWork unitOfWork) { _unitOfWork = unitOfWork; }
         public async Task<OperationResult<int>> Handle(RegisterPublicUserCommand request, CancellationToken ct)
         {
             var result = new OperationResult<int>();
@@ -101,11 +102,11 @@ namespace KooliProjekt.Application.Features.Public
                 string.IsNullOrWhiteSpace(email) || email.Length > 100 ||
                 string.IsNullOrWhiteSpace(request.Password) || request.Password.Length < 8)
                 return result.AddError("Nimi ja e-post on kohustuslikud ning parool peab olema vähemalt 8 märki.");
-            if (await _db.Users.AnyAsync(x => x.Email == email, ct))
+            if (await _unitOfWork.Users.Query().AnyAsync(x => x.Email == email, ct))
                 return result.AddError("Selline e-posti aadress on juba kasutusel.");
             var user = new User { Name = name, Email = email, Password = PasswordHelper.Hash(request.Password), IsAdmin = false };
-            _db.Users.Add(user);
-            await _db.SaveChangesAsync(ct);
+            await _unitOfWork.Users.AddAsync(user, ct);
+            await _unitOfWork.SaveChangesAsync(ct);
             result.Value = user.Id;
             return result;
         }
@@ -113,13 +114,13 @@ namespace KooliProjekt.Application.Features.Public
 
     internal class GetMyProfileHandler : IRequestHandler<GetMyProfileQuery, OperationResult<UserDto>>
     {
-        private readonly ApplicationDbContext _db;
+        private readonly IUnitOfWork _unitOfWork;
         private readonly IUserProvider _user;
-        public GetMyProfileHandler(ApplicationDbContext db, IUserProvider user) { _db = db; _user = user; }
+        public GetMyProfileHandler(IUnitOfWork unitOfWork, IUserProvider user) { _unitOfWork = unitOfWork; _user = user; }
         public async Task<OperationResult<UserDto>> Handle(GetMyProfileQuery request, CancellationToken ct)
         {
             var id = PublicUser.RequiredId(_user);
-            var value = await _db.Users.AsNoTracking().Where(x => x.Id == id)
+            var value = await _unitOfWork.Users.Query().AsNoTracking().Where(x => x.Id == id)
                 .Select(x => new UserDto { Id = x.Id, Name = x.Name, Email = x.Email }).FirstOrDefaultAsync(ct);
             return new OperationResult<UserDto>(value);
         }
@@ -127,9 +128,9 @@ namespace KooliProjekt.Application.Features.Public
 
     internal class UpdateMyProfileHandler : IRequestHandler<UpdateMyProfileCommand, OperationResult<int>>
     {
-        private readonly ApplicationDbContext _db;
+        private readonly IUnitOfWork _unitOfWork;
         private readonly IUserProvider _user;
-        public UpdateMyProfileHandler(ApplicationDbContext db, IUserProvider user) { _db = db; _user = user; }
+        public UpdateMyProfileHandler(IUnitOfWork unitOfWork, IUserProvider user) { _unitOfWork = unitOfWork; _user = user; }
         public async Task<OperationResult<int>> Handle(UpdateMyProfileCommand request, CancellationToken ct)
         {
             var id = PublicUser.RequiredId(_user);
@@ -138,20 +139,20 @@ namespace KooliProjekt.Application.Features.Public
             var email = request.Email?.Trim();
             if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(email))
                 return result.AddError("Nimi ja e-post on kohustuslikud.");
-            var duplicate = await _db.Users.AnyAsync(x => x.Email == email && x.Id != id, ct);
+            var duplicate = await _unitOfWork.Users.Query().AnyAsync(x => x.Email == email && x.Id != id, ct);
             if (duplicate) return result.AddError("Selline e-posti aadress on juba kasutusel.");
-            var user = await _db.Users.FirstOrDefaultAsync(x => x.Id == id, ct);
+            var user = await _unitOfWork.Users.Query().FirstOrDefaultAsync(x => x.Id == id, ct);
             if (user == null) return result.AddError("Kasutajat ei leitud.");
             user.Name = name; user.Email = email;
-            await _db.SaveChangesAsync(ct); result.Value = id; return result;
+            await _unitOfWork.SaveChangesAsync(ct); result.Value = id; return result;
         }
     }
 
     internal class ListPublicProjectsHandler : IRequestHandler<ListPublicProjectsQuery, OperationResult<PagedResult<ProjectDto>>>
     {
-        private readonly ApplicationDbContext _db;
+        private readonly IUnitOfWork _unitOfWork;
         private readonly IUserProvider _user;
-        public ListPublicProjectsHandler(ApplicationDbContext db, IUserProvider user) { _db = db; _user = user; }
+        public ListPublicProjectsHandler(IUnitOfWork unitOfWork, IUserProvider user) { _unitOfWork = unitOfWork; _user = user; }
         public async Task<OperationResult<PagedResult<ProjectDto>>> Handle(ListPublicProjectsQuery request, CancellationToken ct)
         {
             var userId = PublicUser.RequiredId(_user);
@@ -164,7 +165,7 @@ namespace KooliProjekt.Application.Features.Public
                 return result;
             }
 
-            var query = _db.Projects.AsNoTracking().Where(x => x.OwnerUserId == userId);
+            var query = _unitOfWork.Projects.Query().AsNoTracking().Where(x => x.OwnerUserId == userId);
             if (!string.IsNullOrWhiteSpace(request.ProjectName))
             {
                 var name = request.ProjectName.Trim();
@@ -205,18 +206,18 @@ namespace KooliProjekt.Application.Features.Public
                     : query.Where(item => item.Tasks.Any());
             }
 
-            result.Value = await query.OrderBy(x => x.ProjectName).Select(x => new ProjectDto
-            { Id = x.Id, ProjectName = x.ProjectName, StartDate = x.StartDate, DeadLine = x.DeadLine, Budget = x.Budget, HourlyRate = x.HourlyRate })
-                .GetPagedAsync(request.Page, request.PageSize, ct);
+            var page = await _unitOfWork.Projects.ListAsync(query.OrderBy(x => x.ProjectName), request.Page, request.PageSize, ct);
+            result.Value = page.Map(x => new ProjectDto
+            { Id = x.Id, ProjectName = x.ProjectName, StartDate = x.StartDate, DeadLine = x.DeadLine, Budget = x.Budget, HourlyRate = x.HourlyRate });
             return result;
         }
     }
 
     internal class ListMyWorkLogsHandler : IRequestHandler<ListMyWorkLogsQuery, OperationResult<PagedResult<WorkLogDto>>>
     {
-        private readonly ApplicationDbContext _db;
+        private readonly IUnitOfWork _unitOfWork;
         private readonly IUserProvider _user;
-        public ListMyWorkLogsHandler(ApplicationDbContext db, IUserProvider user) { _db = db; _user = user; }
+        public ListMyWorkLogsHandler(IUnitOfWork unitOfWork, IUserProvider user) { _unitOfWork = unitOfWork; _user = user; }
         public async Task<OperationResult<PagedResult<WorkLogDto>>> Handle(ListMyWorkLogsQuery request, CancellationToken ct)
         {
             var id = PublicUser.RequiredId(_user);
@@ -230,7 +231,7 @@ namespace KooliProjekt.Application.Features.Public
                 return result;
             }
 
-            var query = _db.WorkLogs.AsNoTracking().Where(x => x.UserId == id);
+            var query = _unitOfWork.WorkLogs.Query().AsNoTracking().Where(x => x.UserId == id);
             if (request.ProjectTaskId.HasValue)
             {
                 query = query.Where(item => item.ProjectTaskId == request.ProjectTaskId.Value);
@@ -259,18 +260,17 @@ namespace KooliProjekt.Application.Features.Public
                 query = query.Where(item => item.Description.Contains(description));
             }
 
-            result.Value = await query.OrderByDescending(x => x.Date)
-                .Select(x => new WorkLogDto { Id = x.Id, Date = x.Date, TimeSpent = x.TimeSpent, Description = x.Description })
-                .GetPagedAsync(request.Page, request.PageSize, ct);
+            var page = await _unitOfWork.WorkLogs.ListAsync(query.OrderByDescending(x => x.Date), request.Page, request.PageSize, ct);
+            result.Value = page.Map(x => new WorkLogDto { Id = x.Id, Date = x.Date, TimeSpent = x.TimeSpent, Description = x.Description });
             return result;
         }
     }
 
     internal class ListMyProjectTasksHandler : IRequestHandler<ListMyProjectTasksQuery, OperationResult<PagedResult<ProjectTaskDto>>>
     {
-        private readonly ApplicationDbContext _db;
+        private readonly IUnitOfWork _unitOfWork;
         private readonly IUserProvider _user;
-        public ListMyProjectTasksHandler(ApplicationDbContext db, IUserProvider user) { _db = db; _user = user; }
+        public ListMyProjectTasksHandler(IUnitOfWork unitOfWork, IUserProvider user) { _unitOfWork = unitOfWork; _user = user; }
         public async Task<OperationResult<PagedResult<ProjectTaskDto>>> Handle(ListMyProjectTasksQuery request, CancellationToken ct)
         {
             var userId = PublicUser.RequiredId(_user);
@@ -285,7 +285,7 @@ namespace KooliProjekt.Application.Features.Public
                 return result;
             }
 
-            var query = _db.ProjectTasks.AsNoTracking().Where(task => task.Project.OwnerUserId == userId);
+            var query = _unitOfWork.ProjectTasks.Query().AsNoTracking().Where(task => task.Project.OwnerUserId == userId);
             if (!string.IsNullOrWhiteSpace(request.Title))
             {
                 var title = request.Title.Trim();
@@ -332,7 +332,8 @@ namespace KooliProjekt.Application.Features.Public
                     : query.Where(task => task.FixedPrice != null);
             }
 
-            result.Value = await query.OrderBy(task => task.StartDate).Select(task => new ProjectTaskDto
+            var page = await _unitOfWork.ProjectTasks.ListAsync(query.OrderBy(task => task.StartDate), request.Page, request.PageSize, ct);
+            result.Value = page.Map(task => new ProjectTaskDto
                 {
                     Id = task.Id,
                     ProjectId = task.ProjectId,
@@ -342,28 +343,28 @@ namespace KooliProjekt.Application.Features.Public
                     Description = task.Description,
                     IsCompleted = task.IsCompleted,
                     FixedPrice = task.FixedPrice
-                }).GetPagedAsync(request.Page, request.PageSize, ct);
+                });
             return result;
         }
     }
 
     internal class CreateMyWorkLogHandler : IRequestHandler<CreateMyWorkLogCommand, OperationResult<int>>
     {
-        private readonly ApplicationDbContext _db;
+        private readonly IUnitOfWork _unitOfWork;
         private readonly IUserProvider _user;
-        public CreateMyWorkLogHandler(ApplicationDbContext db, IUserProvider user) { _db = db; _user = user; }
+        public CreateMyWorkLogHandler(IUnitOfWork unitOfWork, IUserProvider user) { _unitOfWork = unitOfWork; _user = user; }
         public async Task<OperationResult<int>> Handle(CreateMyWorkLogCommand request, CancellationToken ct)
         {
             var id = PublicUser.RequiredId(_user); var result = new OperationResult<int>();
             if (request.TimeSpent <= 0 || request.TimeSpent > 24 || string.IsNullOrWhiteSpace(request.Description))
                 return result.AddError("Töötund peab olema vahemikus 0 kuni 24 ja kirjeldus on kohustuslik.");
-            var taskBelongsToUser = await _db.ProjectTasks.AnyAsync(task => task.Id == request.ProjectTaskId &&
+            var taskBelongsToUser = await _unitOfWork.ProjectTasks.Query().AnyAsync(task => task.Id == request.ProjectTaskId &&
                 task.Project.OwnerUserId == id, ct);
             if (!taskBelongsToUser)
                 return result.AddError("Ülesannet ei leitud või see ei kuulu sinu projektile.");
             var log = new WorkLog { UserId = id, ProjectTaskId = request.ProjectTaskId, Date = request.Date == default ? DateTime.UtcNow : request.Date,
                 TimeSpent = request.TimeSpent, Description = request.Description.Trim() };
-            _db.WorkLogs.Add(log); await _db.SaveChangesAsync(ct); result.Value = log.Id; return result;
+            await _unitOfWork.WorkLogs.AddAsync(log, ct); await _unitOfWork.SaveChangesAsync(ct); result.Value = log.Id; return result;
         }
     }
 }

@@ -4,6 +4,7 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using KooliProjekt.Application.Data;
+using KooliProjekt.Application.Data.Repositories;
 using KooliProjekt.Application.Infrastructure.Files;
 using KooliProjekt.Application.Infrastructure.Results;
 using MediatR;
@@ -14,14 +15,14 @@ namespace KooliProjekt.Application.Features.ProjectFiles
     public class SaveProjectFileCommandHandler :
         IRequestHandler<SaveProjectFileCommand, OperationResult<int>>
     {
-        private readonly ApplicationDbContext _dbContext;
+        private readonly IUnitOfWork _unitOfWork;
         private readonly IFileClient _fileClient;
 
         public SaveProjectFileCommandHandler(
-            ApplicationDbContext dbContext,
+            IUnitOfWork unitOfWork,
             IFileClient fileClient)
         {
-            _dbContext = dbContext;
+            _unitOfWork = unitOfWork;
             _fileClient = fileClient;
         }
 
@@ -31,7 +32,7 @@ namespace KooliProjekt.Application.Features.ProjectFiles
         {
             var result = new OperationResult<int>();
 
-            var projectTask = await _dbContext.ProjectTasks
+            var projectTask = await _unitOfWork.ProjectTasks.Query()
                 .FirstOrDefaultAsync(
                     item => item.Id == request.ProjectTaskId,
                     cancellationToken);
@@ -68,7 +69,7 @@ namespace KooliProjekt.Application.Features.ProjectFiles
 
             projectTask.Files.Add(entity);
 
-            await _dbContext.SaveChangesAsync(cancellationToken);
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
 
             result.Value = entity.Id;
 

@@ -1,0 +1,7 @@
+namespace KooliProjekt.Application.Data.Repositories
+{
+    public class UserRepository : BaseRepository<User>, IUserRepository
+    {
+        public UserRepository(ApplicationDbContext dbContext) : base(dbContext) { }
+    }
+}

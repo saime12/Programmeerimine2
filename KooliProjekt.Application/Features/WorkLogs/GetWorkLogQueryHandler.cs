@@ -2,6 +2,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using KooliProjekt.Application.Data;
+using KooliProjekt.Application.Data.Repositories;
 using KooliProjekt.Application.Dto;
 using KooliProjekt.Application.Infrastructure.Results;
 using MediatR;
@@ -11,17 +12,17 @@ namespace KooliProjekt.Application.Features.WorkLogs
 {
     public class GetWorkLogQueryHandler : IRequestHandler<GetWorkLogQuery, OperationResult<WorkLogDto>>
     {
-        private readonly ApplicationDbContext _dbContext;
+        private readonly IUnitOfWork _unitOfWork;
 
-        public GetWorkLogQueryHandler(ApplicationDbContext dbContext)
+        public GetWorkLogQueryHandler(IUnitOfWork unitOfWork)
         {
-            _dbContext = dbContext;
+            _unitOfWork = unitOfWork;
         }
 
         public async Task<OperationResult<WorkLogDto>> Handle(GetWorkLogQuery request, CancellationToken cancellationToken)
         {
             var response = new OperationResult<WorkLogDto>();
-            response.Value = await _dbContext.WorkLogs
+            response.Value = await _unitOfWork.WorkLogs.Query()
                 .AsNoTracking()
                 .Where(item => item.Id == request.Id)
                 .Select(item => new WorkLogDto

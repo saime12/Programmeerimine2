@@ -1,6 +1,7 @@
 using System.Threading;
 using System.Threading.Tasks;
 using KooliProjekt.Application.Data;
+using KooliProjekt.Application.Data.Repositories;
 using KooliProjekt.Application.Infrastructure.Results;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -9,11 +10,11 @@ namespace KooliProjekt.Application.Features.WorkLogs
 {
     public class SaveWorkLogCommandHandler : IRequestHandler<SaveWorkLogCommand, OperationResult<int>>
     {
-        private readonly ApplicationDbContext _dbContext;
+        private readonly IUnitOfWork _unitOfWork;
 
-        public SaveWorkLogCommandHandler(ApplicationDbContext dbContext)
+        public SaveWorkLogCommandHandler(IUnitOfWork unitOfWork)
         {
-            _dbContext = dbContext;
+            _unitOfWork = unitOfWork;
         }
 
         public async Task<OperationResult<int>> Handle(SaveWorkLogCommand request, CancellationToken cancellationToken)
@@ -23,7 +24,7 @@ namespace KooliProjekt.Application.Features.WorkLogs
 
             if (request.Id > 0)
             {
-                entity = await _dbContext.WorkLogs.FirstOrDefaultAsync(item => item.Id == request.Id, cancellationToken);
+                entity = await _unitOfWork.WorkLogs.Query().FirstOrDefaultAsync(item => item.Id == request.Id, cancellationToken);
                 if (entity == null)
                 {
                     result.AddError("Kirjet ei leitud.");
@@ -33,13 +34,13 @@ namespace KooliProjekt.Application.Features.WorkLogs
             else
             {
                 entity = new WorkLog();
-                _dbContext.WorkLogs.Add(entity);
+                await _unitOfWork.WorkLogs.AddAsync(entity, cancellationToken);
             }
 
             entity.Date = request.Date;
             entity.TimeSpent = request.TimeSpent;
             entity.Description = request.Description;
-            await _dbContext.SaveChangesAsync(cancellationToken);
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
             result.Value = entity.Id;
             return result;
         }

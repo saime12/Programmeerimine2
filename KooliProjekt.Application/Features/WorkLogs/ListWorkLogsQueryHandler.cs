@@ -2,6 +2,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using KooliProjekt.Application.Data;
+using KooliProjekt.Application.Data.Repositories;
 using KooliProjekt.Application.Dto;
 using KooliProjekt.Application.Infrastructure.Paging;
 using KooliProjekt.Application.Infrastructure.Results;
@@ -12,11 +13,11 @@ namespace KooliProjekt.Application.Features.WorkLogs
 {
     internal class ListWorkLogsQueryHandler : IRequestHandler<ListWorkLogsQuery, OperationResult<PagedResult<WorkLogDto>>>
     {
-        private readonly ApplicationDbContext _dbContext;
+        private readonly IUnitOfWork _unitOfWork;
 
-        public ListWorkLogsQueryHandler(ApplicationDbContext dbContext)
+        public ListWorkLogsQueryHandler(IUnitOfWork unitOfWork)
         {
-            _dbContext = dbContext;
+            _unitOfWork = unitOfWork;
         }
 
         public async Task<OperationResult<PagedResult<WorkLogDto>>> Handle(ListWorkLogsQuery request, CancellationToken cancellationToken)
@@ -33,7 +34,7 @@ namespace KooliProjekt.Application.Features.WorkLogs
                 return response;
             }
 
-            var query = _dbContext.WorkLogs.AsNoTracking().AsQueryable();
+            var query = _unitOfWork.WorkLogs.Query().AsNoTracking().AsQueryable();
             if (request.UserId.HasValue)
             {
                 query = query.Where(item => item.UserId == request.UserId.Value);
@@ -72,15 +73,13 @@ namespace KooliProjekt.Application.Features.WorkLogs
                 query = query.Where(item => item.Description.Contains(description));
             }
 
-            response.Value = await query
-                .AsNoTracking()
-                .OrderByDescending(item => item.Id)
-                .Select(item => new WorkLogDto
+            var page = await _unitOfWork.WorkLogs.ListAsync(
+                query.OrderByDescending(item => item.Id), request.Page, request.PageSize, cancellationToken);
+            response.Value = page.Map(item => new WorkLogDto
                 {
                     Id = item.Id,
                     Date = item.Date, TimeSpent = item.TimeSpent, Description = item.Description
-                })
-                .GetPagedAsync(request.Page, request.PageSize, cancellationToken);
+                });
 
             return response;
         }

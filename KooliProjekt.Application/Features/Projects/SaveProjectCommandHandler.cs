@@ -1,6 +1,7 @@
 using System.Threading;
 using System.Threading.Tasks;
 using KooliProjekt.Application.Data;
+using KooliProjekt.Application.Data.Repositories;
 using KooliProjekt.Application.Infrastructure.Results;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -9,11 +10,11 @@ namespace KooliProjekt.Application.Features.Projects
 {
     public class SaveProjectCommandHandler : IRequestHandler<SaveProjectCommand, OperationResult<int>>
     {
-        private readonly ApplicationDbContext _dbContext;
+        private readonly IUnitOfWork _unitOfWork;
 
-        public SaveProjectCommandHandler(ApplicationDbContext dbContext)
+        public SaveProjectCommandHandler(IUnitOfWork unitOfWork)
         {
-            _dbContext = dbContext;
+            _unitOfWork = unitOfWork;
         }
 
         public async Task<OperationResult<int>> Handle(SaveProjectCommand request, CancellationToken cancellationToken)
@@ -23,7 +24,7 @@ namespace KooliProjekt.Application.Features.Projects
 
             if (request.Id > 0)
             {
-                entity = await _dbContext.Projects.FirstOrDefaultAsync(item => item.Id == request.Id, cancellationToken);
+                entity = await _unitOfWork.Projects.Query().FirstOrDefaultAsync(item => item.Id == request.Id, cancellationToken);
                 if (entity == null)
                 {
                     result.AddError("Kirjet ei leitud.");
@@ -33,7 +34,7 @@ namespace KooliProjekt.Application.Features.Projects
             else
             {
                 entity = new Project();
-                _dbContext.Projects.Add(entity);
+                await _unitOfWork.Projects.AddAsync(entity, cancellationToken);
             }
 
             entity.ProjectName = request.ProjectName;
@@ -41,13 +42,13 @@ namespace KooliProjekt.Application.Features.Projects
             entity.DeadLine = request.DeadLine;
             entity.Budget = request.Budget;
             entity.HourlyRate = request.HourlyRate;
-            if (request.OwnerUserId.HasValue && !await _dbContext.Users.AnyAsync(user => user.Id == request.OwnerUserId.Value, cancellationToken))
+            if (request.OwnerUserId.HasValue && !await _unitOfWork.Users.Query().AnyAsync(user => user.Id == request.OwnerUserId.Value, cancellationToken))
             {
                 result.AddError("Valitud kasutajat ei leitud.");
                 return result;
             }
             entity.OwnerUserId = request.OwnerUserId;
-            await _dbContext.SaveChangesAsync(cancellationToken);
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
             result.Value = entity.Id;
             return result;
         }

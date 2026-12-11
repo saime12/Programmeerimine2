@@ -1,6 +1,7 @@
 using System.Threading;
 using System.Threading.Tasks;
 using KooliProjekt.Application.Data;
+using KooliProjekt.Application.Data.Repositories;
 using KooliProjekt.Application.Infrastructure.Results;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -9,11 +10,11 @@ namespace KooliProjekt.Application.Features.Users
 {
     public class SaveUserCommandHandler : IRequestHandler<SaveUserCommand, OperationResult<int>>
     {
-        private readonly ApplicationDbContext _dbContext;
+        private readonly IUnitOfWork _unitOfWork;
 
-        public SaveUserCommandHandler(ApplicationDbContext dbContext)
+        public SaveUserCommandHandler(IUnitOfWork unitOfWork)
         {
-            _dbContext = dbContext;
+            _unitOfWork = unitOfWork;
         }
 
         public async Task<OperationResult<int>> Handle(SaveUserCommand request, CancellationToken cancellationToken)
@@ -23,7 +24,7 @@ namespace KooliProjekt.Application.Features.Users
 
             if (request.Id > 0)
             {
-                entity = await _dbContext.Users.FirstOrDefaultAsync(item => item.Id == request.Id, cancellationToken);
+                entity = await _unitOfWork.Users.Query().FirstOrDefaultAsync(item => item.Id == request.Id, cancellationToken);
                 if (entity == null)
                 {
                     result.AddError("Kirjet ei leitud.");
@@ -33,13 +34,13 @@ namespace KooliProjekt.Application.Features.Users
             else
             {
                 entity = new User();
-                _dbContext.Users.Add(entity);
+                await _unitOfWork.Users.AddAsync(entity, cancellationToken);
             }
 
             entity.Name = request.Name;
             entity.Email = request.Email;
             entity.Password = request.Password;
-            await _dbContext.SaveChangesAsync(cancellationToken);
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
             result.Value = entity.Id;
             return result;
         }

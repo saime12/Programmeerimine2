@@ -2,6 +2,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using KooliProjekt.Application.Data;
+using KooliProjekt.Application.Data.Repositories;
 using KooliProjekt.Application.Dto;
 using KooliProjekt.Application.Infrastructure.Results;
 using MediatR;
@@ -11,17 +12,17 @@ namespace KooliProjekt.Application.Features.ProjectFiles
 {
     public class GetProjectFileQueryHandler : IRequestHandler<GetProjectFileQuery, OperationResult<ProjectFileDto>>
     {
-        private readonly ApplicationDbContext _dbContext;
+        private readonly IUnitOfWork _unitOfWork;
 
-        public GetProjectFileQueryHandler(ApplicationDbContext dbContext)
+        public GetProjectFileQueryHandler(IUnitOfWork unitOfWork)
         {
-            _dbContext = dbContext;
+            _unitOfWork = unitOfWork;
         }
 
         public async Task<OperationResult<ProjectFileDto>> Handle(GetProjectFileQuery request, CancellationToken cancellationToken)
         {
             var response = new OperationResult<ProjectFileDto>();
-            response.Value = await _dbContext.ProjectFiles
+            response.Value = await _unitOfWork.ProjectFiles.Query()
                 .AsNoTracking()
                 .Where(item => item.Id == request.Id)
                 .Select(item => new ProjectFileDto

@@ -1,6 +1,7 @@
 using System.Threading;
 using System.Threading.Tasks;
 using KooliProjekt.Application.Data;
+using KooliProjekt.Application.Data.Repositories;
 using KooliProjekt.Application.Infrastructure.Results;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -9,25 +10,25 @@ namespace KooliProjekt.Application.Features.WorkLogs
 {
     public class DeleteWorkLogCommandHandler : IRequestHandler<DeleteWorkLogCommand, OperationResult>
     {
-        private readonly ApplicationDbContext _dbContext;
+        private readonly IUnitOfWork _unitOfWork;
 
-        public DeleteWorkLogCommandHandler(ApplicationDbContext dbContext)
+        public DeleteWorkLogCommandHandler(IUnitOfWork unitOfWork)
         {
-            _dbContext = dbContext;
+            _unitOfWork = unitOfWork;
         }
 
         public async Task<OperationResult> Handle(DeleteWorkLogCommand request, CancellationToken cancellationToken)
         {
             var result = new OperationResult();
-            var entity = await _dbContext.WorkLogs.FirstOrDefaultAsync(item => item.Id == request.Id, cancellationToken);
+            var entity = await _unitOfWork.WorkLogs.Query().FirstOrDefaultAsync(item => item.Id == request.Id, cancellationToken);
             if (entity == null)
             {
                 result.AddError("Kirjet ei leitud.");
                 return result;
             }
 
-            _dbContext.WorkLogs.Remove(entity);
-            await _dbContext.SaveChangesAsync(cancellationToken);
+            _unitOfWork.WorkLogs.Remove(entity);
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
             return result;
         }
     }
