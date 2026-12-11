@@ -31,18 +31,40 @@ namespace KooliProjekt.Application.Data
                 });
             }
 
+            var sampleUser = context.Users.Local.FirstOrDefault(user => user.Email == "user@test.ee")
+                ?? context.Users.FirstOrDefault(user => user.Email == "user@test.ee");
+
             // PROJECTS
-            if (!context.Projects.Any())
+            var sampleProject = context.Projects.FirstOrDefault(project => project.ProjectName == "Test Project");
+            if (sampleProject == null && !context.Projects.Any())
             {
-                context.Projects.Add(new Project
+                sampleProject = new Project
                 {
                     ProjectName = "Test Project",
                     StartDate = DateTime.Now,
                     DeadLine = DateTime.Now.AddMonths(1),
                     Budget = 5000,
                     HourlyRate = 25,
-                    OwnerUser = context.Users.Local.FirstOrDefault(u => u.Email == "user@test.ee")
-                        ?? context.Users.FirstOrDefault(u => u.Email == "user@test.ee")
+                    OwnerUser = sampleUser
+                };
+                context.Projects.Add(sampleProject);
+            }
+            else if (sampleProject != null && sampleProject.OwnerUserId == null && sampleUser != null)
+            {
+                sampleProject.OwnerUser = sampleUser;
+            }
+
+            if (sampleProject != null && sampleUser != null &&
+                !context.ProjectTasks.Any(task => task.ProjectId == sampleProject.Id))
+            {
+                context.ProjectTasks.Add(new ProjectTask
+                {
+                    Project = sampleProject,
+                    Title = "Test Task",
+                    StartDate = DateTime.Now,
+                    EstimatedTime = TimeSpan.FromHours(2),
+                    Description = "Task for trying the public API",
+                    IsCompleted = false
                 });
             }
 
@@ -61,7 +83,7 @@ namespace KooliProjekt.Application.Data
             }
 
             var sampleWorkLog = context.WorkLogs.FirstOrDefault(log => log.Description == "Worked on test project");
-            var sampleUser = context.Users.FirstOrDefault(user => user.Email == "user@test.ee");
+            sampleUser = sampleUser ?? context.Users.FirstOrDefault(user => user.Email == "user@test.ee");
             if (sampleWorkLog != null && sampleWorkLog.UserId == null && sampleUser != null)
             {
                 sampleWorkLog.User = sampleUser;

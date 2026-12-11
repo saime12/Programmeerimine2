@@ -21,6 +21,10 @@ namespace KooliProjekt.Application.Data
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
+            modelBuilder.Entity<Project>().Property(item => item.Budget).HasPrecision(18, 2);
+            modelBuilder.Entity<Project>().Property(item => item.HourlyRate).HasPrecision(18, 2);
+            modelBuilder.Entity<ProjectTask>().Property(item => item.FixedPrice).HasPrecision(18, 2);
+
             modelBuilder.Entity<WorkLog>()
                 .HasOne(item => item.User)
                 .WithMany()
